@@ -3,6 +3,7 @@
 import html
 import json
 import os
+from collections import Counter
 
 from translations import CATEGORY_ZH, EQUIPMENT_ZH, MUSCLE_ZH, zh_of
 
@@ -65,7 +66,8 @@ def card_html(row):
     ]).lower()
 
     parts = [
-        f'<article class="card" data-search="{esc(search_text)}">',
+        f'<article class="card" data-search="{esc(search_text)}" '
+        f'data-category="{esc(row["category"])}">',
         '  <div class="head">',
         f'    <img src="{esc(row["gif_url"])}" alt="{esc(row["name"])}" loading="lazy">',
         '    <div class="meta">',
@@ -99,6 +101,15 @@ for i, eq in enumerate(equip_order):
         f'<span class="cnt">{len(by_equip[eq])}</span></a>')
 nav_html = "\n".join(nav_items)
 
+# ---------- 锻炼部位筛选 ----------
+cat_counts = Counter(e["category"] for e in data)
+cat_chips = ['<button class="chip active" data-cat="">全部</button>']
+for cat in CATEGORY_ZH:  # 按固定顺序
+    cat_chips.append(
+        f'<button class="chip" data-cat="{esc(cat)}">'
+        f'{esc(CATEGORY_ZH[cat])}<span class="cnt">{cat_counts.get(cat, 0)}</span></button>')
+chips_html = "\n".join(cat_chips)
+
 # ---------- 章节 ----------
 sections = []
 for i, eq in enumerate(equip_order):
@@ -125,6 +136,16 @@ body {{ margin: 0; font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
 #sidebar h2 {{ font-size: 17px; margin: 0 6px 12px; color: #fff; }}
 #search {{ width: 100%; padding: 9px 12px; border: none; border-radius: 8px;
        font-size: 13px; margin-bottom: 12px; outline: none; }}
+.chips-title {{ font-size: 11px; color: #8fa0c0; margin: 10px 6px 6px;
+       letter-spacing: 1px; }}
+#chips {{ display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }}
+.chip {{ display: inline-flex; align-items: center; gap: 4px;
+       background: #26355c; color: #cdd6e8; border: none; border-radius: 12px;
+       padding: 3px 9px; font-size: 12px; cursor: pointer; }}
+.chip:hover {{ background: #354a80; color: #fff; }}
+.chip.active {{ background: #e94560; color: #fff; }}
+.chip .cnt {{ color: #8fa0c0; font-size: 10.5px; }}
+.chip.active .cnt {{ color: #ffd4dc; }}
 #sidebar nav a {{ display: flex; align-items: baseline; gap: 6px;
        color: #cdd6e8; text-decoration: none; font-size: 13px;
        padding: 5px 8px; border-radius: 6px; }}
@@ -171,6 +192,11 @@ section h1 {{ font-size: 21px; color: #16213e; border-bottom: 2px solid #16213e;
 <aside id="sidebar">
   <h2>健身动作大全</h2>
   <input id="search" type="text" placeholder="搜索动作（中/英）…">
+  <div class="chips-title">按锻炼部位筛选</div>
+  <div id="chips">
+{chips_html}
+  </div>
+  <div class="chips-title">按器械分类</div>
   <nav>
 {nav_html}
   </nav>
@@ -186,16 +212,31 @@ section h1 {{ font-size: 21px; color: #16213e; border-bottom: 2px solid #16213e;
 </main>
 <script>
 const input = document.getElementById("search");
-input.addEventListener("input", () => {{
+let activeCat = "";
+function applyFilter() {{
   const q = input.value.trim().toLowerCase();
   document.querySelectorAll("section").forEach(sec => {{
     let visible = 0;
     sec.querySelectorAll(".card").forEach(card => {{
-      const show = !q || card.dataset.search.includes(q);
+      const textOk = !q || card.dataset.search.includes(q);
+      const catOk = !activeCat || card.dataset.category === activeCat;
+      const show = textOk && catOk;
       card.style.display = show ? "" : "none";
       if (show) visible++;
     }});
-    sec.style.display = q && visible === 0 ? "none" : "";
+    const hideSec = visible === 0;
+    sec.style.display = hideSec ? "none" : "";
+    const link = document.querySelector(`nav a[href="#${{sec.id}}"]`);
+    if (link) link.style.display = hideSec ? "none" : "";
+  }});
+}}
+input.addEventListener("input", applyFilter);
+document.querySelectorAll(".chip").forEach(chip => {{
+  chip.addEventListener("click", () => {{
+    document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    activeCat = chip.dataset.cat;
+    applyFilter();
   }});
 }});
 </script>

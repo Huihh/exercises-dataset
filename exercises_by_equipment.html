@@ -59,14 +59,23 @@ section h1 { font-size: 21px; color: #16213e; border-bottom: 2px solid #16213e;
        vertical-align: top; text-align: left; }
 .steps td:first-child { width: 44px; text-align: center; color: #0f3460; font-weight: 600; }
 .steps td:nth-child(2) { width: 46%; }
+#menu-btn { display: none; }
 @media (max-width: 900px) {
-  #sidebar { display: none; }
-  main { margin-left: 0; padding: 16px; }
+  #menu-btn { display: block; position: fixed; top: 10px; left: 10px;
+       z-index: 100; background: #16213e; color: #fff; border: none;
+       border-radius: 8px; padding: 8px 14px; font-size: 15px;
+       box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  #sidebar { transform: translateX(-105%); transition: transform .25s ease;
+       z-index: 99; width: 280px; box-shadow: 2px 0 12px rgba(0,0,0,.35); }
+  body.nav-open #sidebar { transform: translateX(0); }
+  main { margin-left: 0; padding: 56px 14px 40px; }
   .head { flex-direction: column; align-items: center; text-align: center; }
+  .steps { font-size: 12px; }
 }
 </style>
 </head>
 <body>
+<button id="menu-btn">☰ 菜单</button>
 <aside id="sidebar">
   <h2>健身动作大全</h2>
   <input id="search" type="text" placeholder="搜索动作（中/英）…">
@@ -33075,6 +33084,13 @@ section h1 { font-size: 21px; color: #16213e; border-bottom: 2px solid #16213e;
 </section>
 </main>
 <script>
+const menuBtn = document.getElementById("menu-btn");
+menuBtn.addEventListener("click", () =>
+  document.body.classList.toggle("nav-open"));
+document.querySelectorAll("#sidebar a, #sidebar .chip").forEach(el => {
+  el.addEventListener("click", () =>
+    document.body.classList.remove("nav-open"));
+});
 const input = document.getElementById("search");
 let activeCat = "";
 function applyFilter() {

@@ -1,14 +1,39 @@
 # -*- coding: utf-8 -*-
-"""按器械分类导出健身动作 HTML 报告（GIF 动图 + 中英双语 + 搜索）"""
+"""按器械分类导出健身动作 HTML 报告（GIF 动图 + 中英双语 + 搜索）
+
+用法:
+    python export_html.py          生成普通版（引用 videos/ 下的 GIF）
+    python export_html.py --embed  生成单文件版（WebP 压缩内嵌 base64，适合拷贝到手机）
+"""
+import base64
 import html
 import json
 import os
+import sys
 from collections import Counter
+
+from PIL import Image, ImageSequence
 
 from translations import CATEGORY_ZH, EQUIPMENT_ZH, MUSCLE_ZH, zh_of
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(BASE_DIR, "exercises_by_equipment.html")
+EMBED = "--embed" in sys.argv
+OUT = os.path.join(BASE_DIR,
+                   "exercises_mobile.html" if EMBED else "exercises_by_equipment.html")
+WEBP_CACHE = os.path.join(BASE_DIR, "_webp_cache")
+
+def gif_to_webp(gif_path):
+    """把 GIF 转成动画 WebP，缓存到 _webp_cache/，返回文件路径。"""
+    name = os.path.basename(gif_path).replace(".gif", ".webp")
+    out = os.path.join(WEBP_CACHE, name)
+    if os.path.exists(out):
+        return out
+    frames = [f.convert("RGB")
+              for f in ImageSequence.Iterator(Image.open(gif_path))]
+    os.makedirs(WEBP_CACHE, exist_ok=True)
+    frames[0].save(out, save_all=True, append_images=frames[1:],
+                   duration=80, loop=0, quality=70, method=4)
+    return out
 
 with open(os.path.join(BASE_DIR, "data/exercises.json"), "r", encoding="utf-8") as f:
     data = json.load(f)
@@ -65,11 +90,17 @@ def card_html(row):
         " ".join(zh_of(MUSCLE_ZH, m) for m in row["secondary_muscles"]),
     ]).lower()
 
+    if EMBED:
+        with open(gif_to_webp(os.path.join(BASE_DIR, row["gif_url"])), "rb") as f:
+            src = "data:image/webp;base64," + base64.b64encode(f.read()).decode()
+    else:
+        src = row["gif_url"]
+
     parts = [
         f'<article class="card" data-search="{esc(search_text)}" '
         f'data-category="{esc(row["category"])}">',
         '  <div class="head">',
-        f'    <img src="{esc(row["gif_url"])}" alt="{esc(row["name"])}" loading="lazy">',
+        f'    <img src="{esc(src)}" alt="{esc(row["name"])}" loading="lazy">',
         '    <div class="meta">',
         f'      <h3>{esc(row["name"])}</h3>',
     ]
@@ -181,14 +212,23 @@ section h1 {{ font-size: 21px; color: #16213e; border-bottom: 2px solid #16213e;
        vertical-align: top; text-align: left; }}
 .steps td:first-child {{ width: 44px; text-align: center; color: #0f3460; font-weight: 600; }}
 .steps td:nth-child(2) {{ width: 46%; }}
+#menu-btn {{ display: none; }}
 @media (max-width: 900px) {{
-  #sidebar {{ display: none; }}
-  main {{ margin-left: 0; padding: 16px; }}
+  #menu-btn {{ display: block; position: fixed; top: 10px; left: 10px;
+       z-index: 100; background: #16213e; color: #fff; border: none;
+       border-radius: 8px; padding: 8px 14px; font-size: 15px;
+       box-shadow: 0 2px 6px rgba(0,0,0,.3); }}
+  #sidebar {{ transform: translateX(-105%); transition: transform .25s ease;
+       z-index: 99; width: 280px; box-shadow: 2px 0 12px rgba(0,0,0,.35); }}
+  body.nav-open #sidebar {{ transform: translateX(0); }}
+  main {{ margin-left: 0; padding: 56px 14px 40px; }}
   .head {{ flex-direction: column; align-items: center; text-align: center; }}
+  .steps {{ font-size: 12px; }}
 }}
 </style>
 </head>
 <body>
+<button id="menu-btn">☰ 菜单</button>
 <aside id="sidebar">
   <h2>健身动作大全</h2>
   <input id="search" type="text" placeholder="搜索动作（中/英）…">
@@ -211,6 +251,13 @@ section h1 {{ font-size: 21px; color: #16213e; border-bottom: 2px solid #16213e;
 {sections_html}
 </main>
 <script>
+const menuBtn = document.getElementById("menu-btn");
+menuBtn.addEventListener("click", () =>
+  document.body.classList.toggle("nav-open"));
+document.querySelectorAll("#sidebar a, #sidebar .chip").forEach(el => {{
+  el.addEventListener("click", () =>
+    document.body.classList.remove("nav-open"));
+}});
 const input = document.getElementById("search");
 let activeCat = "";
 function applyFilter() {{
@@ -250,3 +297,5 @@ with open(OUT, "w", encoding="utf-8") as f:
 print(f"HTML generated: {OUT}")
 print("Size: %.1f MB" % (os.path.getsize(OUT) / 1024 / 1024))
 print("Sections:", len(by_equip))
+if EMBED:
+    print("Mode: single-file embed (animated WebP base64)")
